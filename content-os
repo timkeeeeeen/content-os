@@ -197,6 +197,10 @@ def load_manifest() -> list[dict[str, Any]]:
     return records
 
 
+def source_slot(record: dict[str, Any]) -> str:
+    return record.get("slot") or f"{record['kind']}:{slugify(record['title'])}"
+
+
 def cmd_context_add(args: argparse.Namespace) -> None:
     load_config()
     source = Path(args.file).expanduser().resolve()
@@ -219,16 +223,24 @@ def cmd_context_add(args: argparse.Namespace) -> None:
         raise CliError(f"snapshot collision for {source_id}")
     snapshot.write_bytes(data)
     os.chmod(snapshot, 0o600)
+    records = load_manifest()
+    slot = f"{args.kind}:{slugify(title)}"
+    previous = next(
+        (existing for existing in reversed(records) if source_slot(existing) == slot),
+        None,
+    )
     record = {
         "id": source_id,
+        "slot": slot,
         "kind": args.kind,
         "title": title,
         "sha256": digest,
         "snapshot": snapshot.as_posix(),
         "original_name": source.name,
     }
-    records = load_manifest()
-    if not any(existing.get("id") == source_id for existing in records):
+    if previous and previous["id"] != source_id:
+        record["supersedes"] = previous["id"]
+    if previous is None or previous["id"] != source_id:
         with MANIFEST_FILE.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
         os.chmod(MANIFEST_FILE, 0o600)
@@ -237,8 +249,11 @@ def cmd_context_add(args: argparse.Namespace) -> None:
 
 def verified_sources() -> list[tuple[dict[str, Any], str]]:
     sources: list[tuple[dict[str, Any], str]] = []
+    active: dict[str, dict[str, Any]] = {}
+    for record in load_manifest():
+        active[source_slot(record)] = record
     for record in sorted(
-        load_manifest(), key=lambda item: (item["kind"], item["title"], item["id"])
+        active.values(), key=lambda item: (item["kind"], item["title"], item["id"])
     ):
         snapshot = Path(record["snapshot"])
         if not snapshot.is_file():
@@ -314,6 +329,14 @@ def openrouter(
     endpoint = os.environ.get(
         "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1/chat/completions"
     ).rstrip("/")
+    parsed_endpoint = urllib.parse.urlparse(endpoint)
+    loopback = parsed_endpoint.hostname in {"127.0.0.1", "::1", "localhost"}
+    if parsed_endpoint.scheme != "https" and not (
+        parsed_endpoint.scheme == "http" and loopback
+    ):
+        raise CliError(
+            "OpenRouter endpoint must use HTTPS; HTTP is allowed only for loopback tests"
+        )
     if not endpoint.endswith("/chat/completions"):
         endpoint += "/chat/completions"
     model = config["openrouter"]["model"]
@@ -830,6 +853,17 @@ def lint_file(path: Path) -> list[tuple[int, str, str]]:
     text = path.read_text(encoding="utf-8")
     lowered = text.lower()
     findings: list[tuple[int, str, str]] = []
+    sidecar = path.with_suffix(path.suffix + ".provenance.json")
+    if sidecar.is_file():
+        try:
+            provenance = json.loads(sidecar.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            findings.append((1, "PROVENANCE", f"invalid provenance sidecar: {error}"))
+        else:
+            if provenance.get("content_sha256") != sha256(path.read_bytes()):
+                findings.append(
+                    (1, "PROVENANCE", "content hash does not match provenance sidecar")
+                )
     for match in re.finditer(
         r"\b(?:TODO|TBD|FIXME|LOREM IPSUM)\b|\{\{[^}]+\}\}", text, re.IGNORECASE
     ):
@@ -996,11 +1030,15 @@ def normalize_person(row: dict[str, Any]) -> dict[str, Any]:
     person["engagements"] = max(
         person["engagements"], person["comments"] + person["reactions"]
     )
-    if not any((person["id"], person["profile_url"], person["email"])) and (
-        not person["name"] or person["name"].lower() in {"[redacted]", "redacted"}
-    ):
+    strong_identity = any((person["id"], person["profile_url"], person["email"]))
+    weak_identity = (
+        person["name"]
+        and person["company"]
+        and person["name"].lower() not in {"[redacted]", "redacted"}
+    )
+    if not strong_identity and not weak_identity:
         raise CliError(
-            "each engager needs a usable identity: id, profile URL, email, or name"
+            "each engager needs a usable identity: id, profile URL, email, or name and company"
         )
     return person
 
@@ -1070,6 +1108,13 @@ def cmd_engagers_import(args: argparse.Namespace) -> None:
         )
     normalized = [normalize_person(dict(raw)) for raw in [*existing, *rows]]
     parents = list(range(len(normalized)))
+    identity_values = [
+        {
+            field: ({person[field]} if person[field] else set())
+            for field in ("profile_url", "email")
+        }
+        for person in normalized
+    ]
 
     def find(index: int) -> int:
         while parents[index] != index:
@@ -1080,6 +1125,17 @@ def cmd_engagers_import(args: argparse.Namespace) -> None:
     def union(first: int, second: int) -> None:
         first_root, second_root = find(first), find(second)
         if first_root != second_root:
+            for field in ("profile_url", "email"):
+                combined = (
+                    identity_values[first_root][field]
+                    | identity_values[second_root][field]
+                )
+                if len(combined) > 1:
+                    raise CliError(
+                        "conflicting engager identities share a key but have different "
+                        + field.replace("_", " ")
+                    )
+                identity_values[first_root][field] = combined
             parents[second_root] = first_root
 
     owners: dict[str, int] = {}

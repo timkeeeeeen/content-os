@@ -32,4 +32,4 @@ Preserve exact inputs before combining them. The compiled pack gives every sourc
 | `call`, `knowledge`, `research`, `offer` | Yes | Claims, quotations, evidence, product truth |
 | `voice`, `example`, `template` | No | Tone, structure, preferences |
 
-Never overwrite a file under `.content-os/sources/`. Add the revised source again; its content hash creates a new version. Treat a failed compile as a provenance failure and fix the missing or changed snapshot before generation.
+Never overwrite a file under `.content-os/sources/`. Re-adding the same kind and title creates a new exact snapshot and supersedes the prior active version; the older snapshot remains available for audit. Treat a failed compile as a provenance failure and fix the missing or changed snapshot before generation.

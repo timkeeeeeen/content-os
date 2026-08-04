@@ -13,7 +13,7 @@ Keep qualification local, deterministic, and reviewable. The same person and pro
 2. Export from Signal Scout when it is available:
 
    ```bash
-   ./signal-scout listen export --format csv --include-pii > engagers-private.csv
+   ./signal-scout listen export --format csv --include-pii > .content-os/engagers-private.csv
    ```
 
    Otherwise use any CSV, JSON array, Signal Scout `{ "people": [...] }`, generic `{ "items": [...] }`, or JSONL file. Common snake_case and camelCase fields are accepted; Signal Scout high-intent evidence is preserved.
@@ -21,7 +21,7 @@ Keep qualification local, deterministic, and reviewable. The same person and pro
 3. Import and deduplicate:
 
    ```bash
-   ./content-os engagers import engagers-private.csv
+   ./content-os engagers import .content-os/engagers-private.csv
    ```
 
    Normalized profile URL is the strongest identity key, followed by email, provider ID, then name plus company. The private local store is `.content-os/engagers.json` with mode `0600`.
@@ -35,7 +35,7 @@ Keep qualification local, deterministic, and reviewable. The same person and pro
      --exclude-keywords "recruiter,student" \
      --minimum-score 60 \
      --format csv \
-     --output output/qualified-engagers.csv
+     --output .content-os/qualified-engagers.csv
    ```
 
 5. Inspect `reasons` before acting. JSON is best for review: `./content-os engagers qualify --format json`.

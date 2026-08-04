@@ -154,6 +154,39 @@ class ContentOsCliTest(unittest.TestCase):
         snapshot = self.workspace / record["snapshot"]
         self.assertEqual(snapshot.read_text(), source.read_text())
 
+    def test_readding_a_source_supersedes_its_active_version(self) -> None:
+        self.init_workspace()
+        source = self.workspace / "positioning.md"
+        source.write_text("The old approved fact.\n")
+        first = json.loads(
+            self.run_cli("context", "add", str(source), "--kind", "knowledge").stdout
+        )
+        self.run_cli("context", "compile")
+
+        source.write_text("The revised approved fact.\n")
+        second = json.loads(
+            self.run_cli("context", "add", str(source), "--kind", "knowledge").stdout
+        )
+        self.run_cli("context", "compile")
+        compiled = (self.workspace / ".content-os/context.md").read_text()
+
+        self.assertEqual(second.get("supersedes"), first["id"])
+        self.assertNotIn(first["id"], compiled)
+        self.assertNotIn("The old approved fact.", compiled)
+        self.assertIn(second["id"], compiled)
+        self.assertIn("The revised approved fact.", compiled)
+        self.assertTrue((self.workspace / first["snapshot"]).is_file())
+
+        source.write_text("The old approved fact.\n")
+        third = json.loads(
+            self.run_cli("context", "add", str(source), "--kind", "knowledge").stdout
+        )
+        self.run_cli("context", "compile")
+        reactivated = (self.workspace / ".content-os/context.md").read_text()
+        self.assertEqual(third.get("supersedes"), second["id"])
+        self.assertIn(first["id"], reactivated)
+        self.assertNotIn(second["id"], reactivated)
+
     def test_generation_rejects_a_context_pack_stale_after_new_admission(self) -> None:
         self.init_workspace()
         first = self.workspace / "first.md"
@@ -448,6 +481,23 @@ class ContentOsCliTest(unittest.TestCase):
         self.assertIsNone(Target.authorization)
         self.assertIn("HTTP 302", result.stderr)
 
+    def test_openrouter_rejects_cleartext_nonloopback_endpoints(self) -> None:
+        self.init_workspace()
+
+        result = self.run_cli(
+            "write",
+            "post",
+            "--topic",
+            "An opinion",
+            env={
+                "OPENROUTER_API_KEY": "secret-test",
+                "OPENROUTER_BASE_URL": "http://0.0.0.0:9/chat/completions",
+            },
+            expected=1,
+        )
+
+        self.assertIn("HTTPS", result.stderr)
+
     def test_lint_is_deterministic_and_rejects_placeholders(self) -> None:
         self.init_workspace()
         bad = self.workspace / "bad.md"
@@ -459,6 +509,23 @@ class ContentOsCliTest(unittest.TestCase):
 
         self.assertIn("unresolved placeholder", result.stdout)
         self.assertIn("generic AI phrase", result.stdout)
+
+    def test_lint_rejects_content_changed_after_provenance_was_written(self) -> None:
+        self.init_workspace()
+        output = self.workspace / "output/post.md"
+        output.write_text("Original post.\n")
+        sidecar = output.with_suffix(".md.provenance.json")
+        sidecar.write_text(
+            json.dumps(
+                {"content_sha256": hashlib.sha256(output.read_bytes()).hexdigest()}
+            )
+        )
+        output.write_text("Edited post.\n")
+
+        result = self.run_cli("lint", str(output), expected=1)
+
+        self.assertIn("PROVENANCE", result.stdout)
+        self.assertIn("content hash", result.stdout)
 
     def test_lint_rejects_style_sources_as_factual_citations(self) -> None:
         self.init_workspace()
@@ -663,6 +730,40 @@ class ContentOsCliTest(unittest.TestCase):
 
         self.assertEqual(imported["imported"], 2)
 
+    def test_engager_import_rejects_name_without_company(self) -> None:
+        self.init_workspace()
+        source = self.workspace / "name-only.json"
+        source.write_text(json.dumps([{"name": "Alex Lee"}]))
+
+        result = self.run_cli("engagers", "import", str(source), expected=1)
+
+        self.assertIn("name and company", result.stderr)
+
+    def test_engager_import_rejects_conflicting_identity_bridge(self) -> None:
+        self.init_workspace()
+        source = self.workspace / "conflict.json"
+        source.write_text(
+            json.dumps(
+                [
+                    {"id": "one", "profileUrl": "https://linkedin.com/in/one"},
+                    {
+                        "id": "bridge",
+                        "profileUrl": "https://linkedin.com/in/one",
+                        "email": "alex@example.com",
+                    },
+                    {
+                        "id": "two",
+                        "profileUrl": "https://linkedin.com/in/two",
+                        "email": "alex@example.com",
+                    },
+                ]
+            )
+        )
+
+        result = self.run_cli("engagers", "import", str(source), expected=1)
+
+        self.assertIn("conflicting engager identities", result.stderr)
+
     def test_engager_import_rejects_a_redacted_row_without_identity(self) -> None:
         self.init_workspace()
         source = self.workspace / "no-identity.json"
@@ -767,6 +868,19 @@ class ContentOsCliTest(unittest.TestCase):
             self.assertIn(f"name: {name}", text)
             self.assertRegex(text, r"description: (?:\"|')?Use when")
             self.assertIn("./content-os", text)
+
+    def test_public_pack_documents_private_data_boundaries(self) -> None:
+        self.assertIn("/output/", (ROOT / ".gitignore").read_text())
+        self.assertIn("sent to OpenRouter", (ROOT / "README.md").read_text())
+        organizer = (ROOT / "skills/organize-context/SKILL.md").read_text()
+        self.assertIn("supersedes the prior active version", organizer)
+        writer = (ROOT / "skills/write-posts/SKILL.md").read_text()
+        self.assertIn("sent to OpenRouter", writer)
+        qualifier = (ROOT / "skills/qualify-engagers/SKILL.md").read_text()
+        self.assertIn(".content-os/engagers-private.csv", qualifier)
+        self.assertIn(".content-os/qualified-engagers.csv", qualifier)
+        funnel = (ROOT / "skills/build-funnel-pages/SKILL.md").read_text()
+        self.assertNotIn("Owned Funnel Builder", funnel)
 
 
 if __name__ == "__main__":

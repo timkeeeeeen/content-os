@@ -49,6 +49,8 @@ Generated model outputs receive a `.provenance.json` sidecar containing the mode
 
 `.content-os/` holds source snapshots and may hold private engager data. It is ignored by Git; the directory is created with mode `0700` and private files with `0600`. No Signal Scout or OpenRouter credential is bundled or stored.
 
+For AI generation, the entire compiled context pack—including admitted call transcripts—is sent to OpenRouter. Use `--dry-run` to inspect the exact prompt and admit only sources you are authorized to share with the configured provider and model. Custom OpenRouter endpoints must use HTTPS; plain HTTP is accepted only on loopback addresses for local testing.
+
 ## License
 
 MIT. Templates and renderers are original, clean-room assets inspired only by general conversion and accessibility principles.

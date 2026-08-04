@@ -21,8 +21,9 @@ Write one sharp idea at a time. Factual claims come from exact source snapshots;
      --dry-run
    ```
 
-5. Set `OPENROUTER_API_KEY` in the environment. Change `openrouter.model` in `content-os.json` only when the user requests a different model.
-6. Generate and lint:
+5. The entire compiled context shown by the preview, including admitted calls, is sent to OpenRouter. Confirm every admitted source may be shared with that provider before model spend.
+6. Set `OPENROUTER_API_KEY` in the environment. Change `openrouter.model` in `content-os.json` only when the user requests a different model.
+7. Generate and lint:
 
    ```bash
    ./content-os write post \
@@ -32,7 +33,7 @@ Write one sharp idea at a time. Factual claims come from exact source snapshots;
    ./content-os lint output/specific-offers.md
    ```
 
-7. Return the draft and its adjacent `.provenance.json` file. The sidecar pins the model, complete request hash, model-content hash, emitted-file hash, citations, template, and admitted source versions.
+8. Return the draft and its adjacent `.provenance.json` file. The sidecar pins the model, complete request hash, model-content hash, emitted-file hash, citations, template, and admitted source versions.
 
 ## Editorial contract
 

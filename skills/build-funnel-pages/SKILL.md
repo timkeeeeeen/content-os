@@ -5,7 +5,7 @@ description: Use when creating a branded opt-in landing page and thank-you page 
 
 # Build Funnel Pages
 
-Generate two self-contained static pages from the brand tokens in `content-os.json`. The pages use the Owned Funnel Builder's core outcomes: clear first-fold promise, one obvious action, tangible contents, strong hierarchy, calm forms, and deliberate mobile composition.
+Generate two self-contained static pages from the brand tokens in `content-os.json`: a clear first-fold promise, one obvious action, tangible contents, strong hierarchy, calm forms, and deliberate mobile composition.
 
 ## Workflow
 
