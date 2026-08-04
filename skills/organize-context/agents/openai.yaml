@@ -1,0 +1,4 @@
+interface:
+  display_name: "Organize Context"
+  short_description: "Compile exact sources into cited context"
+  default_prompt: "Use $organize-context to add my source files and compile a grounded context pack."

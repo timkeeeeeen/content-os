@@ -1,0 +1,4 @@
+interface:
+  display_name: "Build Funnel Pages"
+  short_description: "Create branded landing and thank-you pages"
+  default_prompt: "Use $build-funnel-pages to create a branded landing page and thank-you page for this lead magnet."

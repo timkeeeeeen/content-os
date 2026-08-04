@@ -1,0 +1,4 @@
+interface:
+  display_name: "Make Lead Magnets"
+  short_description: "Create branded, print-ready lead magnets"
+  default_prompt: "Use $make-lead-magnets to turn this idea into a branded, print-ready asset."

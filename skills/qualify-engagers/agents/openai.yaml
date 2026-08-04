@@ -1,0 +1,4 @@
+interface:
+  display_name: "Qualify Engagers"
+  short_description: "Import and score social engagers locally"
+  default_prompt: "Use $qualify-engagers to import this engager export and explain who matches my ICP."

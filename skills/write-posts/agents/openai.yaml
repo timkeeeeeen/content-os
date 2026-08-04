@@ -1,0 +1,4 @@
+interface:
+  display_name: "Write Posts"
+  short_description: "Write grounded posts through OpenRouter"
+  default_prompt: "Use $write-posts to draft a source-grounded post from my Content OS context."
