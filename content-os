@@ -224,7 +224,8 @@ def cmd_context_add(args: argparse.Namespace) -> None:
     snapshot.write_bytes(data)
     os.chmod(snapshot, 0o600)
     records = load_manifest()
-    slot = f"{args.kind}:{slugify(title)}"
+    origin = source.as_posix()
+    slot = f"{args.kind}:{sha256(origin.encode())}"
     previous = next(
         (existing for existing in reversed(records) if source_slot(existing) == slot),
         None,
@@ -232,6 +233,7 @@ def cmd_context_add(args: argparse.Namespace) -> None:
     record = {
         "id": source_id,
         "slot": slot,
+        "origin": origin,
         "kind": args.kind,
         "title": title,
         "sha256": digest,
@@ -860,7 +862,11 @@ def lint_file(path: Path) -> list[tuple[int, str, str]]:
         except (OSError, json.JSONDecodeError) as error:
             findings.append((1, "PROVENANCE", f"invalid provenance sidecar: {error}"))
         else:
-            if provenance.get("content_sha256") != sha256(path.read_bytes()):
+            if not isinstance(provenance, dict):
+                findings.append(
+                    (1, "PROVENANCE", "provenance sidecar must be a JSON object")
+                )
+            elif provenance.get("content_sha256") != sha256(path.read_bytes()):
                 findings.append(
                     (1, "PROVENANCE", "content hash does not match provenance sidecar")
                 )

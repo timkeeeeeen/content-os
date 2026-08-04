@@ -187,6 +187,32 @@ class ContentOsCliTest(unittest.TestCase):
         self.assertIn(first["id"], reactivated)
         self.assertNotIn(second["id"], reactivated)
 
+    def test_distinct_source_paths_with_the_same_title_remain_active(self) -> None:
+        self.init_workspace()
+        first_path = self.workspace / "first/notes.md"
+        second_path = self.workspace / "second/notes.md"
+        first_path.parent.mkdir()
+        second_path.parent.mkdir()
+        first_path.write_text("Fact from the first source.\n")
+        second_path.write_text("Fact from the second source.\n")
+
+        first = json.loads(
+            self.run_cli(
+                "context", "add", str(first_path), "--kind", "knowledge"
+            ).stdout
+        )
+        second = json.loads(
+            self.run_cli(
+                "context", "add", str(second_path), "--kind", "knowledge"
+            ).stdout
+        )
+        self.run_cli("context", "compile")
+        compiled = (self.workspace / ".content-os/context.md").read_text()
+
+        self.assertIsNone(second.get("supersedes"))
+        self.assertIn(first["id"], compiled)
+        self.assertIn(second["id"], compiled)
+
     def test_generation_rejects_a_context_pack_stale_after_new_admission(self) -> None:
         self.init_workspace()
         first = self.workspace / "first.md"
@@ -526,6 +552,18 @@ class ContentOsCliTest(unittest.TestCase):
 
         self.assertIn("PROVENANCE", result.stdout)
         self.assertIn("content hash", result.stdout)
+
+    def test_lint_reports_a_nonobject_provenance_sidecar(self) -> None:
+        self.init_workspace()
+        output = self.workspace / "output/post.md"
+        output.write_text("A post.\n")
+        output.with_suffix(".md.provenance.json").write_text("[]\n")
+
+        result = self.run_cli("lint", str(output), expected=1)
+
+        self.assertIn("PROVENANCE", result.stdout)
+        self.assertIn("must be a JSON object", result.stdout)
+        self.assertNotIn("Traceback", result.stderr)
 
     def test_lint_rejects_style_sources_as_factual_citations(self) -> None:
         self.init_workspace()
@@ -873,7 +911,7 @@ class ContentOsCliTest(unittest.TestCase):
         self.assertIn("/output/", (ROOT / ".gitignore").read_text())
         self.assertIn("sent to OpenRouter", (ROOT / "README.md").read_text())
         organizer = (ROOT / "skills/organize-context/SKILL.md").read_text()
-        self.assertIn("supersedes the prior active version", organizer)
+        self.assertIn("same source path and kind", organizer)
         writer = (ROOT / "skills/write-posts/SKILL.md").read_text()
         self.assertIn("sent to OpenRouter", writer)
         qualifier = (ROOT / "skills/qualify-engagers/SKILL.md").read_text()
